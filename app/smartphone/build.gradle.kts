@@ -36,11 +36,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["m3uMockServerUrl"] = m3uMockServerUrl.get()
     }
+    // Screenmate: firma fija con la clave guardada como secreto en GitHub
+    // (variable SCREENMATE_KEYSTORE), para que cada versión se instale encima de la anterior.
+    val screenmateKeystore = System.getenv("SCREENMATE_KEYSTORE")
+    signingConfigs {
+        create("screenmate") {
+            if (screenmateKeystore != null) {
+                storeFile = file(screenmateKeystore)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (screenmateKeystore != null) signingConfigs.getByName("screenmate")
+            else signingConfigs.getByName("debug")
         }
         debug {
             isMinifyEnabled = false

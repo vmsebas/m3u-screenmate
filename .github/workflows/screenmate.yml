@@ -48,11 +48,17 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_B64" || { echo "Falta el secreto SIGNING_KEYSTORE_B64"; exit 1; }
-          mkdir -p ~/.android
-          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/screenmate.keystore"
+          echo "SCREENMATE_KEYSTORE=$RUNNER_TEMP/screenmate.keystore" >> "$GITHUB_ENV"
 
       - name: Compilar APK (smartphone/tablet, release)
         run: ./gradlew :app:smartphone:assembleRelease
+
+      - name: Comprobar firma (huella del certificado)
+        run: |
+          APK=$(ls app/smartphone/build/outputs/apk/release/*.apk | head -1)
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -i "SHA-256"
+          keytool -list -v -keystore "$SCREENMATE_KEYSTORE" -storepass android | grep -i "SHA256"
 
       - name: Subir APK
         uses: actions/upload-artifact@v4
