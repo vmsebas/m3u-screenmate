@@ -15,7 +15,7 @@ android {
     defaultConfig {
         applicationId = "com.m3u.tv"
         minSdk = 26
-        targetSdk = 33
+        targetSdk = 35
         versionCode = 2
         versionName = "1.0.1"
 

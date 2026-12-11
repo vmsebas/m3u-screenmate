@@ -26,3 +26,10 @@ testing/mock-server/bin/
 testing/mock-server/build/
 testing/extension-reference/build/
 samples/*/build/
+
+# Screenmate: nunca subir claves ni datos del proveedor IPTV
+*.keystore
+*.jks
+claves/
+*.env
+local.properties

@@ -1,0 +1,65 @@
+name: Screenmate APK
+
+# Compila la versión para el Screenmate One (Tesla).
+# Firma con una clave fija guardada como secreto (SIGNING_KEYSTORE_B64),
+# para que cada versión nueva se instale encima de la anterior sin perder ajustes.
+# Nunca se guardan aquí datos del proveedor de IPTV: esos van en los ajustes de la app.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "master" ]
+    paths-ignore:
+      - '**.md'
+      - 'fastlane/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenmate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: zulu
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Clave de firma fija
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "Falta el secreto SIGNING_KEYSTORE_B64"; exit 1; }
+          mkdir -p ~/.android
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: Compilar APK (smartphone/tablet, release)
+        run: ./gradlew :app:smartphone:assembleRelease
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3u-screenmate-apk
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            app/smartphone/build/outputs/published-apk/release/*.apk
+            app/smartphone/build/outputs/apk/release/*.apk
