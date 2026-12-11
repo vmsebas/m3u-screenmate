@@ -29,6 +29,7 @@ import com.m3u.data.database.model.refreshable
 import com.m3u.data.database.model.toMap
 import com.m3u.data.parser.m3u.M3UParser
 import com.m3u.data.parser.m3u.toChannel
+import com.m3u.data.parser.xtream.XtreamData
 import com.m3u.data.parser.xtream.XtreamEpisodeInfo
 import com.m3u.data.parser.xtream.XtreamInput
 import com.m3u.data.parser.xtream.XtreamLive
@@ -71,7 +72,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -348,19 +348,30 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 if (requiredSeries) add(seriesPlaylistUrl)
             }
             callback(0)
-            // Screenmate: solo España y Portugal, sin versiones 4K.
-            val stagedChannels = xtreamParser.parse(input).filter { current ->
-                when (current) {
-                    is XtreamLive -> ScreenmateFilter.allowLiveCategory(
-                        liveCategories.find { it.categoryId == current.categoryId }?.categoryName
-                    ) && ScreenmateFilter.allowChannelName(current.name)
-                    is XtreamVod -> ScreenmateFilter.allowVodCategory(
-                        vodCategories.find { it.categoryId == current.categoryId }?.categoryName
-                    )
-                    is XtreamSerial -> ScreenmateFilter.allowVodCategory(
-                        serialCategories.find { it.categoryId == current.categoryId }?.categoryName
-                    )
+            // Screenmate: solo España y Portugal, sin 4K y una sola versión (la más ligera) de cada canal.
+            val stagedChannels = flow<XtreamData> {
+                val bestLive = LinkedHashMap<String, XtreamLive>()
+                xtreamParser.parse(input).collect { current ->
+                    when (current) {
+                        is XtreamLive -> {
+                            val cat = liveCategories.find { it.categoryId == current.categoryId }?.categoryName
+                            if (ScreenmateFilter.allowLiveCategory(cat) && ScreenmateFilter.allowChannelName(current.name)) {
+                                val key = ScreenmateFilter.liveCategory(cat) + "|" + ScreenmateFilter.baseName(current.name)
+                                val prev = bestLive[key]
+                                if (prev == null || ScreenmateFilter.weight(current.name) < ScreenmateFilter.weight(prev.name)) {
+                                    bestLive[key] = current
+                                }
+                            }
+                        }
+                        is XtreamVod -> if (ScreenmateFilter.allowVodCategory(
+                                vodCategories.find { it.categoryId == current.categoryId }?.categoryName
+                            )) emit(current)
+                        is XtreamSerial -> if (ScreenmateFilter.allowVodCategory(
+                                serialCategories.find { it.categoryId == current.categoryId }?.categoryName
+                            )) emit(current)
+                    }
                 }
+                bestLive.values.forEach { emit(it) }
             }.map { current ->
                 when (current) {
                     is XtreamLive -> StagedChannel(
@@ -369,10 +380,11 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             username = username,
                             password = password,
                             playlistUrl = livePlaylistUrl,
-                            category = liveCategories
-                                .find { it.categoryId == current.categoryId }
-                                ?.categoryName
-                                .orEmpty(),
+                            category = ScreenmateFilter.liveCategory(
+                                liveCategories
+                                    .find { it.categoryId == current.categoryId }
+                                    ?.categoryName
+                            ),
                             containerExtension = liveContainerExtension,
                         ),
                         preservationRelationId = current.streamId?.toString(),
@@ -538,11 +550,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         url: String,
     ): Playlist = playlistDao.get(url)
         ?.takeIf { playlist -> playlist.source == DataSource.Xtream }
-        ?.copy(title = title)
+        ?.let { it.copy(title = title, userAgent = it.userAgent ?: ScreenmateFilter.DEFAULT_USER_AGENT) }
         ?: Playlist(
             title = title,
             url = url,
             source = DataSource.Xtream,
+            userAgent = ScreenmateFilter.DEFAULT_USER_AGENT,
         )
 
     override suspend fun insertEpgAsPlaylist(

@@ -1,20 +1,43 @@
 package com.m3u.data.repository.playlist
 
 /**
- * Filtro de Screenmate (Tesla): al importar un proveedor Xtream solo se guardan
- * las categorías de España y Portugal. Así la app carga mucho menos y no aparecen
- * los miles de canales de otros países.
+ * Filtro de Screenmate (Tesla) para proveedores Xtream.
  *
- * - Directo: categorías que empiezan por "ES - " o "PT - ".
- * - Películas y series: categorías que empiezan por "ESPAÑA" o "PORTUGAL".
+ * Directo:
+ *  - Solo categorías de España ("ES - ") y Portugal ("PT - ").
+ *  - Sin versiones 4K/UHD (el Snapdragon 680 no las reproduce).
+ *  - Una sola versión de cada canal: la más ligera (SD > normal > HD > FHD).
+ *  - Categorías principales a la vista (TDT, fútbol/deportes, DAZN, motor y Portugal básico);
+ *    todo lo demás se junta en una sola carpeta "OTROS".
  *
- * Los nombres de canal que llevan "4K" se descartan: el chip del Screenmate
- * (Snapdragon 680) no reproduce 4K. (Excepción: alguno mal etiquetado, que se
- * revisará cuando la app compruebe la calidad real de cada versión.)
+ * Películas y series: solo "ESPAÑA" / "PORTUGAL".
+ *
+ * Nunca se guardan aquí datos del proveedor: servidor, usuario y contraseña van en la app.
  */
 internal object ScreenmateFilter {
+    const val DEFAULT_USER_AGENT = "ExoPlayerLib/2.19.1"
+    const val OTHERS = "OTROS"
+
     private val LIVE_PREFIXES = listOf("ES -", "ES-", "PT -", "PT-")
     private val VOD_PREFIXES = listOf("ESPAÑA", "ESPANA", "PORTUGAL", "ES -", "PT -")
+
+    /** Categorías que quedan a la vista (comparación sin mayúsculas, por "empieza por"). */
+    private val MAIN_CATEGORIES = listOf(
+        "ES - TDT",
+        "ES - FUTBOL",
+        "ES - DEPORTES",
+        "ES - LALIGA",
+        "ES - DAZN",
+        "ES - FORMULA 1",
+        "ES - REPLAY MOTOGP",
+        "PT - GENERALISTAS",
+        "PT - NOTÍCIAS",
+        "PT - NOTICIAS",
+        "PT - DESPORTOS",
+    )
+
+    private val QUALITY_TOKENS = Regex("""\b(FHD|UHD|HDR|HD|SD|4K|1080P?|720P?)\b""", RegexOption.IGNORE_CASE)
+    private val COUNTRY_TAG = Regex("""^\s*\|[A-Z]{2}\|\s*""")
 
     fun allowLiveCategory(category: String?): Boolean {
         val c = category?.trim()?.uppercase() ?: return false
@@ -29,5 +52,32 @@ internal object ScreenmateFilter {
     fun allowChannelName(name: String?): Boolean {
         val n = name?.uppercase() ?: return true
         return !Regex("""\b(4K|UHD)\b""").containsMatchIn(n)
+    }
+
+    /** Categoría que se guarda: la original si es principal, "OTROS" si no. */
+    fun liveCategory(original: String?): String {
+        val c = original?.trim().orEmpty()
+        val upper = c.uppercase()
+        return if (MAIN_CATEGORIES.any { upper.startsWith(it.uppercase()) }) c else OTHERS
+    }
+
+    /** Nombre del canal sin país ni calidad: "|ES| La 1 FHD" -> "LA 1". */
+    fun baseName(name: String?): String = name.orEmpty()
+        .replace(COUNTRY_TAG, "")
+        .replace(QUALITY_TOKENS, "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .uppercase()
+
+    /** Cuanto menor, más ligera: SD < normal < HD < FHD < HDR. */
+    fun weight(name: String?): Int {
+        val n = name.orEmpty().uppercase()
+        return when {
+            Regex("""\bSD\b""").containsMatchIn(n) -> 0
+            Regex("""\bHDR\b""").containsMatchIn(n) -> 4
+            Regex("""\bFHD\b|\b1080P?\b""").containsMatchIn(n) -> 3
+            Regex("""\bHD\b|\b720P?\b""").containsMatchIn(n) -> 2
+            else -> 1
+        }
     }
 }
