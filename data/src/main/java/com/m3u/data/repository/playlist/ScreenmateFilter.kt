@@ -17,6 +17,8 @@ package com.m3u.data.repository.playlist
 internal object ScreenmateFilter {
     const val DEFAULT_USER_AGENT = "ExoPlayerLib/2.19.1"
     const val OTHERS = "OTROS"
+    /** Segunda versión de cada canal principal, por si la primera falla. */
+    const val BACKUP = "RESERVA"
 
     private val LIVE_PREFIXES = listOf("ES -", "ES-", "PT -", "PT-")
     private val VOD_PREFIXES = listOf("ESPAÑA", "ESPANA", "PORTUGAL", "ES -", "PT -")

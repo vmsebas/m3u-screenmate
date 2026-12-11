@@ -349,18 +349,16 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             }
             callback(0)
             // Screenmate: solo España y Portugal, sin 4K y una sola versión (la más ligera) de cada canal.
+            val backupLiveIds = HashSet<Any?>()
             val stagedChannels = flow<XtreamData> {
-                val bestLive = LinkedHashMap<String, XtreamLive>()
+                val bestLive = LinkedHashMap<String, MutableList<XtreamLive>>()
                 xtreamParser.parse(input).collect { current ->
                     when (current) {
                         is XtreamLive -> {
                             val cat = liveCategories.find { it.categoryId == current.categoryId }?.categoryName
                             if (ScreenmateFilter.allowLiveCategory(cat) && ScreenmateFilter.allowChannelName(current.name)) {
                                 val key = ScreenmateFilter.liveCategory(cat) + "|" + ScreenmateFilter.baseName(current.name)
-                                val prev = bestLive[key]
-                                if (prev == null || ScreenmateFilter.weight(current.name) < ScreenmateFilter.weight(prev.name)) {
-                                    bestLive[key] = current
-                                }
+                                bestLive.getOrPut(key) { mutableListOf() }.add(current)
                             }
                         }
                         is XtreamVod -> if (ScreenmateFilter.allowVodCategory(
@@ -371,7 +369,14 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             )) emit(current)
                     }
                 }
-                bestLive.values.forEach { emit(it) }
+                // Principal: la versión más ligera. Reserva: la siguiente (por si la principal falla).
+                bestLive.forEach { (key, variants) ->
+                    val sorted = variants.sortedBy { ScreenmateFilter.weight(it.name) }
+                    emit(sorted.first())
+                    if (!key.startsWith(ScreenmateFilter.OTHERS + "|")) {
+                        sorted.getOrNull(1)?.let { backup -> backupLiveIds.add(backup.streamId); emit(backup) }
+                    }
+                }
             }.map { current ->
                 when (current) {
                     is XtreamLive -> StagedChannel(
@@ -380,7 +385,8 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             username = username,
                             password = password,
                             playlistUrl = livePlaylistUrl,
-                            category = ScreenmateFilter.liveCategory(
+                            category = if (current.streamId in backupLiveIds) ScreenmateFilter.BACKUP
+                            else ScreenmateFilter.liveCategory(
                                 liveCategories
                                     .find { it.categoryId == current.categoryId }
                                     ?.categoryName
