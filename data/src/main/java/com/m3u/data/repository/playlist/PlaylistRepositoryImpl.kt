@@ -71,6 +71,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -347,7 +348,20 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 if (requiredSeries) add(seriesPlaylistUrl)
             }
             callback(0)
-            val stagedChannels = xtreamParser.parse(input).map { current ->
+            // Screenmate: solo España y Portugal, sin versiones 4K.
+            val stagedChannels = xtreamParser.parse(input).filter { current ->
+                when (current) {
+                    is XtreamLive -> ScreenmateFilter.allowLiveCategory(
+                        liveCategories.find { it.categoryId == current.categoryId }?.categoryName
+                    ) && ScreenmateFilter.allowChannelName(current.name)
+                    is XtreamVod -> ScreenmateFilter.allowVodCategory(
+                        vodCategories.find { it.categoryId == current.categoryId }?.categoryName
+                    )
+                    is XtreamSerial -> ScreenmateFilter.allowVodCategory(
+                        serialCategories.find { it.categoryId == current.categoryId }?.categoryName
+                    )
+                }
+            }.map { current ->
                 when (current) {
                     is XtreamLive -> StagedChannel(
                         channel = current.toChannel(
