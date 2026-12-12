@@ -350,6 +350,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             callback(0)
             // Screenmate: solo España y Portugal, sin 4K y una sola versión (la más ligera) de cada canal.
             val backupLiveIds = HashSet<Any?>()
+            // La app guarda nombre y categoría por "relationId" (id de la guía). Si dos canales
+            // comparten id, se mezclan; por eso cada canal de directo lleva un id único.
+            val usedLiveRelationIds = HashSet<String>()
             val stagedChannels = flow<XtreamData> {
                 val bestLive = LinkedHashMap<String, MutableList<XtreamLive>>()
                 xtreamParser.parse(input).collect { current ->
@@ -370,13 +373,17 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     }
                 }
                 // Principal: la versión más ligera. Reserva: la siguiente (por si la principal falla).
-                bestLive.forEach { (key, variants) ->
+                // Orden: TDT, deportes..., luego RESERVA y al final OTROS.
+                val groups = bestLive.entries.sortedBy { ScreenmateFilter.categoryOrder(it.key.substringBefore("|")) }
+                val backups = mutableListOf<XtreamLive>()
+                groups.forEach { (key, variants) ->
                     val sorted = variants.sortedBy { ScreenmateFilter.weight(it.name) }
                     emit(sorted.first())
                     if (!key.startsWith(ScreenmateFilter.OTHERS + "|")) {
-                        sorted.getOrNull(1)?.let { backup -> backupLiveIds.add(backup.streamId); emit(backup) }
+                        sorted.getOrNull(1)?.let { backup -> backupLiveIds.add(backup.streamId); backups += backup }
                     }
                 }
+                backups.forEach { emit(it) }
             }.map { current ->
                 when (current) {
                     is XtreamLive -> StagedChannel(
@@ -393,7 +400,19 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                                 current.name,
                             ),
                             containerExtension = liveContainerExtension,
-                        ),
+                        ).let { channel ->
+                            val baseId = channel.relationId
+                            val uniqueId = when {
+                                baseId == null -> null
+                                current.streamId in backupLiveIds -> "$baseId#reserva-${current.streamId}"
+                                !usedLiveRelationIds.add(baseId) -> "$baseId#${current.streamId}"
+                                else -> baseId
+                            }
+                            channel.copy(
+                                title = ScreenmateFilter.cleanTitle(channel.title),
+                                relationId = uniqueId,
+                            )
+                        },
                         preservationRelationId = current.streamId?.toString(),
                     )
 

@@ -53,7 +53,20 @@ internal object ScreenmateFilter {
 
     fun allowChannelName(name: String?): Boolean {
         val n = name?.uppercase() ?: return true
-        return !Regex("""\b(4K|UHD)\b""").containsMatchIn(n)
+        // 4K/UHD/HDR: el chip no los reproduce. "En pruebas": emisiones inestables del proveedor.
+        return !Regex("""\b(4K|UHD|HDR)\b|EN PRUEBAS""").containsMatchIn(n)
+    }
+
+    /** Título limpio para la pantalla: "|ES| La 1 FHD" -> "La 1 FHD". */
+    fun cleanTitle(name: String?): String = name.orEmpty().replace(COUNTRY_TAG, "").trim()
+
+    /** Orden de las pestañas: primero las principales en este orden, luego RESERVA y al final OTROS. */
+    fun categoryOrder(category: String): Int {
+        val upper = category.uppercase()
+        if (category == BACKUP) return 1000
+        if (category == OTHERS) return 1001
+        val i = MAIN_CATEGORIES.indexOfFirst { upper.startsWith(it.uppercase()) }
+        return if (i >= 0) i else 999
     }
 
     /** Canales de la TDT que se quedan a la vista (nacionales y la Gallega). El resto de la TDT va a OTROS. */
