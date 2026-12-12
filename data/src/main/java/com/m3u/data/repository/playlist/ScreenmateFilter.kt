@@ -29,6 +29,7 @@ internal object ScreenmateFilter {
         "Portugal",
         "Portugal Notícias",
         "Portugal Desportos",
+        "Fútbol",
         "Fórmula 1",
         "MotoGP",
     )
@@ -85,7 +86,8 @@ internal object ScreenmateFilter {
      *  - Portugal / Portugal Notícias / Portugal Desportos.
      *  - Fórmula 1: los canales DAZN F1 (sin cámaras a bordo ni audios de F1TV).
      *  - MotoGP: los canales DAZN MotoGP en directo (sin repeticiones).
-     *  - Todo lo demás (fútbol, DAZN, LaLiga, niños...): OTROS.
+     *  - Fútbol: todo el fútbol español e internacional junto (sin repeticiones).
+ *  - Todo lo demás (DAZN eventos, niños, música...): OTROS.
      */
     fun liveCategory(original: String?, channelName: String? = null): String {
         val upper = original?.trim()?.uppercase().orEmpty()
@@ -97,6 +99,8 @@ internal object ScreenmateFilter {
             upper.startsWith("PT - NOTÍCIAS") || upper.startsWith("PT - NOTICIAS") -> "Portugal Notícias"
             upper.startsWith("PT - DESPORTOS") -> "Portugal Desportos"
             upper.startsWith("ES - FORMULA 1") && "DAZN F1" in name -> "Fórmula 1"
+            upper.startsWith("ES") && !upper.contains("REPLAY") && !upper.contains("REPECTICION") &&
+                Regex("""FUTBOL|LALIGA|LIGA DE CAMPEONES|SEGUNDA FEDERACION|DAZN (SERIE A|BUNDESLIGA|PREMIER|LIGUE)""").containsMatchIn(upper) -> "Fútbol"
             upper.startsWith("ES") && !upper.contains("REPLAY") && Regex("""MOTO\s?GP""").containsMatchIn(name) -> "MotoGP"
             else -> OTHERS
         }
