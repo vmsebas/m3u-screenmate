@@ -1,5 +1,6 @@
 package com.m3u.data.service.internal
 
+import com.m3u.data.repository.playlist.ScreenmateFilter
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -818,7 +819,7 @@ class PlayerManagerImpl @Inject constructor(
                 }
 
                 PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> {
-                    playbackException.value = exception
+                    if (!tryScreenmateFallback(exception)) playbackException.value = exception
                     closeProviderSessionForGenerationAsync(
                         generation = generation,
                         reason = ProviderPlaybackCloseReason.PLAYBACK_FAILED,
@@ -833,10 +834,42 @@ class PlayerManagerImpl @Inject constructor(
                             reason = ProviderPlaybackCloseReason.PLAYBACK_FAILED,
                         )
                     }
-                    playbackException.value = exception
+                    if (exception == null || !tryScreenmateFallback(exception)) playbackException.value = exception
                 }
             }
         }
+    }
+
+    // Screenmate: si un canal falla, probar sola otra versión del mismo canal
+    // (primero la de la carpeta RESERVA). Cada canal se intenta como mucho una vez por minuto,
+    // para no entrar en bucle si fallan todas.
+    private val screenmateFallbackTried = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
+    private fun tryScreenmateFallback(exception: PlaybackException?): Boolean {
+        val command = mediaCommand.value as? MediaCommand.Common ?: return false
+        val now = System.currentTimeMillis()
+        screenmateFallbackTried.entries.removeIf { now - it.value > 60_000 }
+        screenmateFallbackTried[command.channelId] = now
+        ioCoroutineScope.launch {
+            val current = channelRepository.get(command.channelId) ?: return@launch
+            val base = ScreenmateFilter.baseName(current.title)
+            if (base.isBlank()) return@launch
+            val alternative = channelRepository.getByPlaylistUrl(current.playlistUrl)
+                .filter { it.id != current.id && it.id !in screenmateFallbackTried.keys }
+                .filter { ScreenmateFilter.baseName(it.title) == base }
+                .sortedBy { if (it.category == ScreenmateFilter.BACKUP) 0 else 1 }
+                .firstOrNull()
+            if (alternative == null) {
+                playbackException.value = exception // sin alternativa: se muestra el error
+                return@launch
+            }
+            timber.w("Screenmate: canal ${current.id} falló, probando ${alternative.id}")
+            screenmateFallbackTried[alternative.id] = System.currentTimeMillis()
+            withContext(Dispatchers.Main) {
+                play(MediaCommand.Common(alternative.id), applyContinueWatching = false)
+            }
+        }
+        return true
     }
 
     private fun handleTracksChanged(

@@ -357,7 +357,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                         is XtreamLive -> {
                             val cat = liveCategories.find { it.categoryId == current.categoryId }?.categoryName
                             if (ScreenmateFilter.allowLiveCategory(cat) && ScreenmateFilter.allowChannelName(current.name)) {
-                                val key = ScreenmateFilter.liveCategory(cat) + "|" + ScreenmateFilter.baseName(current.name)
+                                val key = ScreenmateFilter.liveCategory(cat, current.name) + "|" + ScreenmateFilter.baseName(current.name)
                                 bestLive.getOrPut(key) { mutableListOf() }.add(current)
                             }
                         }
@@ -389,7 +389,8 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             else ScreenmateFilter.liveCategory(
                                 liveCategories
                                     .find { it.categoryId == current.categoryId }
-                                    ?.categoryName
+                                    ?.categoryName,
+                                current.name,
                             ),
                             containerExtension = liveContainerExtension,
                         ),

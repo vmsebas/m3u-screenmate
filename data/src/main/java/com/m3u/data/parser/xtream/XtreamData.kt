@@ -1,6 +1,7 @@
 package com.m3u.data.parser.xtream
 
 import com.m3u.data.database.model.Channel
+import com.m3u.data.repository.playlist.ScreenmateFilter
 
 typealias XtreamData = dev.oxyroid.parser.xtream.XtreamData
 typealias XtreamLive = dev.oxyroid.parser.xtream.XtreamLive
@@ -21,7 +22,7 @@ fun XtreamLive.toChannel(
     title = name.orEmpty(),
     cover = streamIcon,
     playlistUrl = playlistUrl,
-    relationId = epgChannelId
+    relationId = ScreenmateFilter.fixEpgId(epgChannelId)
 )
 
 fun XtreamVod.toChannel(

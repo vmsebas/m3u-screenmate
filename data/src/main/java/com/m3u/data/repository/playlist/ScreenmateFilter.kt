@@ -56,11 +56,28 @@ internal object ScreenmateFilter {
         return !Regex("""\b(4K|UHD)\b""").containsMatchIn(n)
     }
 
+    /** Canales de la TDT que se quedan a la vista (nacionales y la Gallega). El resto de la TDT va a OTROS. */
+    private val TDT_NATIONAL = setOf(
+        "LA 1", "LA 2", "ANTENA 3", "CUATRO", "TELECINCO", "LA SEXTA", "24 HORAS",
+        "CLAN", "TELEDEPORTE", "NEOX", "NOVA", "MEGA", "A3SERIES", "FDF", "ENERGY",
+        "DIVINITY", "BE MAD", "BEMAD", "TEN", "TRECE", "DMAX", "PARAMOUNT CHANNEL",
+        "GALICIA TV", "GALICIA TV 2", "TVG",
+    )
+
+    /** Guías mal enlazadas por el proveedor: id del canal -> id que sí existe en su guía. */
+    private val EPG_FIXES = mapOf(
+        "TVG - TV Galicia" to "TVG",
+    )
+
+    fun fixEpgId(epgChannelId: String?): String? = epgChannelId?.let { EPG_FIXES[it.trim()] ?: it }
+
     /** Categoría que se guarda: la original si es principal, "OTROS" si no. */
-    fun liveCategory(original: String?): String {
+    fun liveCategory(original: String?, channelName: String? = null): String {
         val c = original?.trim().orEmpty()
         val upper = c.uppercase()
-        return if (MAIN_CATEGORIES.any { upper.startsWith(it.uppercase()) }) c else OTHERS
+        if (!MAIN_CATEGORIES.any { upper.startsWith(it.uppercase()) }) return OTHERS
+        if (upper.startsWith("ES - TDT") && channelName != null && baseName(channelName) !in TDT_NATIONAL) return OTHERS
+        return c
     }
 
     /** Nombre del canal sin país ni calidad: "|ES| La 1 FHD" -> "LA 1". */
