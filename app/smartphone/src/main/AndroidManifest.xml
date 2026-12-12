@@ -5,6 +5,7 @@
     <permission
         android:name="com.m3u.permission.BIND_EXTENSION_HOST"
         android:protectionLevel="signature" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.m3u.permission.BIND_EXTENSION_HOST" />
 
     <queries>

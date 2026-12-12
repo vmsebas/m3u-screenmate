@@ -61,6 +61,27 @@ class PlayerActivity : ComponentActivity() {
         // Screenmate: al apagarse la pantalla (salir del coche) se cierra la tele, para no gastar
         // datos ni ocupar la única conexión del IPTV.
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        // Screenmate: con la tele abierta (también en ventanita) la pantalla del Tesla a veces se
+        // queda oscura aunque Android diga 100 %. Volver a enviar el brillo lo corrige, así que se
+        // reenvía cada pocos segundos mientras la tele está abierta (254 -> 255, imperceptible).
+        lifecycleScope.launch {
+            while (true) {
+                runCatching {
+                    if (android.provider.Settings.System.canWrite(this@PlayerActivity)) {
+                        val cr = contentResolver
+                        val actual = android.provider.Settings.System.getInt(
+                            cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, 255
+                        )
+                        if (actual >= 250) {
+                            android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, 254)
+                            kotlinx.coroutines.delay(200)
+                            android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, 255)
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(5_000)
+            }
+        }
         // Screenmate: el brillo lo manda siempre el sistema (nunca un brillo propio de la ventana).
         window.attributes = window.attributes.apply {
             screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
