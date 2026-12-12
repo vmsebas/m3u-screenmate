@@ -376,14 +376,19 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 // Orden: TDT, deportes..., luego RESERVA y al final OTROS.
                 val groups = bestLive.entries.sortedBy { ScreenmateFilter.categoryOrder(it.key.substringBefore("|")) }
                 val backups = mutableListOf<XtreamLive>()
+                val othersFirst = mutableListOf<XtreamLive>()
                 groups.forEach { (key, variants) ->
                     val sorted = variants.sortedBy { ScreenmateFilter.weight(it.name) }
-                    emit(sorted.first())
-                    if (!key.startsWith(ScreenmateFilter.OTHERS + "|")) {
+                    if (key.startsWith(ScreenmateFilter.OTHERS + "|")) {
+                        othersFirst += sorted.first()
+                    } else {
+                        emit(sorted.first())
                         sorted.getOrNull(1)?.let { backup -> backupLiveIds.add(backup.streamId); backups += backup }
                     }
                 }
+                // Primero RESERVA y después OTROS (OTROS siempre al final).
                 backups.forEach { emit(it) }
+                othersFirst.forEach { emit(it) }
             }.map { current ->
                 when (current) {
                     is XtreamLive -> StagedChannel(

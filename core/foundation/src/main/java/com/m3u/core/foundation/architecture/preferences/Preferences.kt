@@ -169,7 +169,7 @@ private val PREFERENCES: Map<Preferences.Key<*>, Any> = buildMap {
         ThemePreferencesSnapshot.DEFAULT.followSystemTheme,
     )
     put(PreferencesKeys.ZAPPING_MODE, false)
-    put(PreferencesKeys.BRIGHTNESS_GESTURE, true)
+    put(PreferencesKeys.BRIGHTNESS_GESTURE, false)
     put(PreferencesKeys.VOLUME_GESTURE, true)
     put(PreferencesKeys.SCREENCAST, true)
     put(PreferencesKeys.SCREEN_ROTATING, false)

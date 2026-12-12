@@ -121,7 +121,9 @@ fun ChannelRoute(
     val programmeReminderIds by viewModel.programmeReminderIds.collectAsStateWithLifecycle()
 
     var brightness by remember { mutableFloatStateOf(helper.brightness) }
-    val isSupportBrightnessGesture by remember { derivedStateOf { brightness != -1f } }
+    // Screenmate: sin gesto de brillo. En el coche un deslizamiento (p. ej. el gesto de 4 dedos)
+    // bajaba el brillo de la ventana y la pantalla del Tesla se quedaba oscura.
+    val isSupportBrightnessGesture = false
     var speed by remember { mutableFloatStateOf(1f) }
     var isPipMode by remember { mutableStateOf(false) }
     var isAutoZappingMode by remember { mutableStateOf(true) }

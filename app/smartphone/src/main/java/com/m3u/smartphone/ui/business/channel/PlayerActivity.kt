@@ -1,7 +1,10 @@
 package com.m3u.smartphone.ui.business.channel
 
 import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -55,6 +58,13 @@ class PlayerActivity : ComponentActivity() {
         // Screenmate: al salir a otra app (p. ej. la pantalla del Tesla) el vídeo sigue en una
         // ventana pequeña por encima (imagen sobre imagen), como YouTube.
         screenmateEnableAutoPip()
+        // Screenmate: al apagarse la pantalla (salir del coche) se cierra la tele, para no gastar
+        // datos ni ocupar la única conexión del IPTV.
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        // Screenmate: el brillo lo manda siempre el sistema (nunca un brillo propio de la ventana).
+        window.attributes = window.attributes.apply {
+            screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
         setContent {
             Toolkit(
                 helper = helper,
@@ -161,7 +171,14 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) finish()
+        }
+    }
+
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
         viewModel.destroy()
     }
