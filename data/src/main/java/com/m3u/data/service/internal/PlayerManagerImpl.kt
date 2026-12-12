@@ -20,6 +20,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.rtmp.RtmpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.MediaExtractorCompat
 import androidx.media3.exoplayer.RenderersFactory
@@ -619,6 +620,17 @@ class PlayerManagerImpl @Inject constructor(
         .setRenderersFactory(renderersFactory)
         .setTrackSelector(createTrackSelector(tunneling))
         .setHandleAudioBecomingNoisy(true)
+        // Screenmate (coche): arrancar con 3 s de colchón, 5 s tras un corte, y guardar hasta 60 s.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    /* minBufferMs = */ 30_000,
+                    /* maxBufferMs = */ 60_000,
+                    /* bufferForPlaybackMs = */ 3_000,
+                    /* bufferForPlaybackAfterRebufferMs = */ 5_000,
+                )
+                .build()
+        )
         .build()
         .apply {
             val attributes = AudioAttributes.Builder()
@@ -628,7 +640,31 @@ class PlayerManagerImpl @Inject constructor(
             setAudioAttributes(attributes, true)
             playWhenReady = true
             addListener(listener)
+            screenmateBuildCushion(this)
         }
+
+    // Screenmate: "colchón" progresivo. En directo el proveedor manda el vídeo a velocidad real,
+    // así que el búfer no crece solo. Mientras haya menos de 25 s guardados, se reproduce al 96 %
+    // (no se nota y el sonido no cambia de tono); así se van ahorrando ~2,4 s por minuto.
+    // Con 25 s o más, vuelve a velocidad normal. Si el usuario cambia la velocidad, no se toca.
+    @Volatile private var screenmateUserSpeed = 1f
+    private val screenmateCushionTargetMs = 25_000L
+    private val screenmateCushionSpeed = 0.96f
+
+    private fun screenmateBuildCushion(exo: ExoPlayer) {
+        mainCoroutineScope.launch {
+            var seenActive = false
+            while (true) {
+                kotlinx.coroutines.delay(1_000)
+                val active = player.value === exo
+                if (active) seenActive = true else if (seenActive) break else continue
+                if (screenmateUserSpeed != 1f) continue
+                val ahead = exo.totalBufferedDuration
+                val wanted = if (exo.isPlaying && ahead < screenmateCushionTargetMs) screenmateCushionSpeed else 1f
+                if (exo.playbackParameters.speed != wanted) exo.setPlaybackSpeed(wanted)
+            }
+        }
+    }
 
     private fun preparePlayer(
         generation: Long,
@@ -905,6 +941,7 @@ class PlayerManagerImpl @Inject constructor(
     }
 
     override fun updateSpeed(race: Float) {
+        screenmateUserSpeed = race
         player.value?.apply {
             setPlaybackSpeed(race.coerceAtLeast(0.1f))
         }
