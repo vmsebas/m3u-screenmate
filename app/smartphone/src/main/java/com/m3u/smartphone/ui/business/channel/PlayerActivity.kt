@@ -1,8 +1,11 @@
 package com.m3u.smartphone.ui.business.channel
 
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,6 +52,9 @@ class PlayerActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleIntent(intent)
+        // Screenmate: al salir a otra app (p. ej. la pantalla del Tesla) el vídeo sigue en una
+        // ventana pequeña por encima (imagen sobre imagen), como YouTube.
+        screenmateEnableAutoPip()
         setContent {
             Toolkit(
                 helper = helper,
@@ -127,6 +133,31 @@ class PlayerActivity : ComponentActivity() {
         super.onPause()
         if (!isInPictureInPictureMode) {
             viewModel.pauseOrContinue(false)
+        }
+    }
+
+    private fun screenmateEnableAutoPip() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                setPictureInPictureParams(
+                    PictureInPictureParams.Builder()
+                        .setAspectRatio(Rational(16, 9))
+                        .setAutoEnterEnabled(true)
+                        .setSeamlessResizeEnabled(true)
+                        .build()
+                )
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !isInPictureInPictureMode) {
+            runCatching {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                )
+            }
         }
     }
 
