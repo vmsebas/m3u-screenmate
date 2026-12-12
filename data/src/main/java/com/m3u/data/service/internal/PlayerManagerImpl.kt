@@ -641,6 +641,7 @@ class PlayerManagerImpl @Inject constructor(
             playWhenReady = true
             addListener(listener)
             screenmateBuildCushion(this)
+            ScreenmateAudio.attach(this)
         }
 
     // Screenmate: "colchón" progresivo. En directo el proveedor manda el vídeo a velocidad real,
