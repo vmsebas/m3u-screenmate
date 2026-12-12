@@ -23,22 +23,17 @@ internal object ScreenmateFilter {
     private val LIVE_PREFIXES = listOf("ES -", "ES-", "PT -", "PT-")
     private val VOD_PREFIXES = listOf("ESPAÑA", "ESPANA", "PORTUGAL", "ES -", "PT -")
 
-    /** Categorías que quedan a la vista (comparación sin mayúsculas, por "empieza por"). */
+    /** Pestañas que quedan a la vista, en este orden. Todo lo demás va a OTROS. */
     private val MAIN_CATEGORIES = listOf(
-        "ES - TDT",
-        "ES - FUTBOL",
-        "ES - DEPORTES",
-        "ES - LALIGA",
-        "ES - DAZN",
-        "ES - FORMULA 1",
-        "ES - REPLAY MOTOGP",
-        "PT - GENERALISTAS",
-        "PT - NOTÍCIAS",
-        "PT - NOTICIAS",
-        "PT - DESPORTOS",
+        "España",
+        "Portugal",
+        "Portugal Notícias",
+        "Portugal Desportos",
+        "Fórmula 1",
+        "MotoGP",
     )
 
-    private val QUALITY_TOKENS = Regex("""\b(FHD|UHD|HDR|HD|SD|4K|1080P?|720P?)\b""", RegexOption.IGNORE_CASE)
+    private val QUALITY_TOKENS = Regex("""\b(FHD|UHD|HDR|HD|SD|4K|HEVC|H265|1080P?|720P?)\b""", RegexOption.IGNORE_CASE)
     private val COUNTRY_TAG = Regex("""^\s*\|[A-Z]{2}\|\s*""")
 
     fun allowLiveCategory(category: String?): Boolean {
@@ -65,16 +60,16 @@ internal object ScreenmateFilter {
         val upper = category.uppercase()
         if (category == BACKUP) return 1000
         if (category == OTHERS) return 1001
-        val i = MAIN_CATEGORIES.indexOfFirst { upper.startsWith(it.uppercase()) }
+        val i = MAIN_CATEGORIES.indexOfFirst { it.uppercase() == upper }
         return if (i >= 0) i else 999
     }
 
     /** Canales de la TDT que se quedan a la vista (nacionales y la Gallega). El resto de la TDT va a OTROS. */
     private val TDT_NATIONAL = setOf(
-        "LA 1", "LA 2", "ANTENA 3", "CUATRO", "TELECINCO", "LA SEXTA", "24 HORAS",
+        "LA1", "LA2", "ANTENA3", "CUATRO", "TELECINCO", "LASEXTA", "24HORAS",
         "CLAN", "TELEDEPORTE", "NEOX", "NOVA", "MEGA", "A3SERIES", "FDF", "ENERGY",
-        "DIVINITY", "BE MAD", "BEMAD", "TEN", "TRECE", "DMAX", "PARAMOUNT CHANNEL",
-        "GALICIA TV", "GALICIA TV 2", "TVG",
+        "DIVINITY", "BEMAD", "TEN", "TRECE", "DMAX", "PARAMOUNTCHANNEL",
+        "GALICIATV", "GALICIATV2", "TVG",
     )
 
     /** Guías mal enlazadas por el proveedor: id del canal -> id que sí existe en su guía. */
@@ -84,27 +79,41 @@ internal object ScreenmateFilter {
 
     fun fixEpgId(epgChannelId: String?): String? = epgChannelId?.let { EPG_FIXES[it.trim()] ?: it }
 
-    /** Categoría que se guarda: la original si es principal, "OTROS" si no. */
+    /**
+     * Pestaña en la que se guarda cada canal de directo:
+     *  - España: TDT nacional y la Gallega.
+     *  - Portugal / Portugal Notícias / Portugal Desportos.
+     *  - Fórmula 1: los canales DAZN F1 (sin cámaras a bordo ni audios de F1TV).
+     *  - MotoGP: los canales DAZN MotoGP en directo (sin repeticiones).
+     *  - Todo lo demás (fútbol, DAZN, LaLiga, niños...): OTROS.
+     */
     fun liveCategory(original: String?, channelName: String? = null): String {
-        val c = original?.trim().orEmpty()
-        val upper = c.uppercase()
-        if (!MAIN_CATEGORIES.any { upper.startsWith(it.uppercase()) }) return OTHERS
-        if (upper.startsWith("ES - TDT") && channelName != null && baseName(channelName) !in TDT_NATIONAL) return OTHERS
-        return c
+        val upper = original?.trim()?.uppercase().orEmpty()
+        val name = channelName?.uppercase().orEmpty()
+        val base = baseName(channelName)
+        return when {
+            upper.startsWith("ES - TDT") && base in TDT_NATIONAL -> "España"
+            upper.startsWith("PT - GENERALISTAS") -> "Portugal"
+            upper.startsWith("PT - NOTÍCIAS") || upper.startsWith("PT - NOTICIAS") -> "Portugal Notícias"
+            upper.startsWith("PT - DESPORTOS") -> "Portugal Desportos"
+            upper.startsWith("ES - FORMULA 1") && "DAZN F1" in name -> "Fórmula 1"
+            upper.startsWith("ES") && !upper.contains("REPLAY") && Regex("""MOTO\s?GP""").containsMatchIn(name) -> "MotoGP"
+            else -> OTHERS
+        }
     }
 
     /** Nombre del canal sin país ni calidad: "|ES| La 1 FHD" -> "LA 1". */
     fun baseName(name: String?): String = name.orEmpty()
         .replace(COUNTRY_TAG, "")
         .replace(QUALITY_TOKENS, "")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
+        .replace(Regex("""[\s\-]+"""), "")
         .uppercase()
 
     /** Cuanto menor, más ligera: SD < normal < HD < FHD < HDR. */
     fun weight(name: String?): Int {
         val n = name.orEmpty().uppercase()
         return when {
+            Regex("""\bHEVC\b|\bH265\b""").containsMatchIn(n) -> 5 // HEVC: más pesado para el chip, solo como reserva
             Regex("""\bSD\b""").containsMatchIn(n) -> 0
             Regex("""\bHDR\b""").containsMatchIn(n) -> 4
             Regex("""\bFHD\b|\b1080P?\b""").containsMatchIn(n) -> 3
