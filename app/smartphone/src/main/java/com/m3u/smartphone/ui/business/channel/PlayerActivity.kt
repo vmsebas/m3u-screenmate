@@ -60,7 +60,13 @@ class PlayerActivity : ComponentActivity() {
         screenmateEnableAutoPip()
         // Screenmate: al apagarse la pantalla (salir del coche) se cierra la tele, para no gastar
         // datos ni ocupar la única conexión del IPTV.
-        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        // En el Screenmate la pantalla de Android nunca se apaga: la señal de "salgo del coche" es que el
+        // Tesla corta el Bluetooth (el audio "se vuelve ruidoso"). Entonces se cierra la tele del todo,
+        // para que no gaste datos, no ocupe la conexión del IPTV y no vuelva a sonar sola al volver.
+        registerReceiver(screenOffReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        })
         // Screenmate: con la tele abierta (también en ventanita) la pantalla del Tesla a veces se
         // queda oscura aunque Android diga 100 %. Volver a enviar el brillo lo corrige, así que se
         // reenvía cada pocos segundos mientras la tele está abierta (254 -> 255, imperceptible).
@@ -194,7 +200,9 @@ class PlayerActivity : ComponentActivity() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) finish()
+            if (intent?.action == Intent.ACTION_SCREEN_OFF ||
+                intent?.action == android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY
+            ) finish()
         }
     }
 
